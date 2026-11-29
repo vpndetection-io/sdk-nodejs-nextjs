@@ -15,7 +15,7 @@ npm install vpndetection-next
 
 Requires Node.js 22 or newer and Next.js 15 or newer. The proxy runs on the Node.js runtime and, on Next 15, on the Edge runtime too.
 
-No API key needed to start. Without one, a lookup is on Unlimited, the free plan, which answers VPN, Tor and relay detection with no daily or monthly cap. A paid plan's key adds the hosting, CDN and proxy flags and the provider behind each flag: create one in the [console](https://app.vpndetection.io). A free account tries every field.
+Lookups need no API key to try: the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup, the hosting, CDN and proxy flags and the provider behind each flag among them: create a key in the [console](https://app.vpndetection.io).
 
 Next 16 renamed the file convention from `middleware.ts` to `proxy.ts`, and the export from `middleware` to `proxy`. Both work on 16, though `middleware.ts` logs a deprecation, so use whichever your version supports.
 
@@ -110,7 +110,7 @@ export const proxy = createProxy({
 });
 ```
 
-A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. A verdict needs a paid plan or the trial: a served answer without one is reported once under `onMissingField`. The verdict is a paid member, so an app with no key gets no bot pass.
+A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. A verdict needs a paid plan or a free key's full answers: a served answer without one is reported once under `onMissingField`. The verdict is a paid member, so an app with no key gets no bot pass.
 
 ## Doing other work in the same proxy
 
@@ -186,7 +186,9 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-Unlimited, with a key or without one, leaves out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag it answers only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
+The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
+
+`is_vpn` is absent from a free key's answer past your organization's full answers for the day, when `trial_expired` is true. `readLookup` then carries no `isVpn` and its `result` has no `is_vpn`, so a missing flag never reads as "not a VPN"; `lookup.result` on a `createGuard` answer reads `isVpn` as `false` there, which means "not in this answer". A `blockCondition` on `isVpn` against that answer is reported under `onMissingField` and never matches.
 
 ```ts
 lookup.result?.is_hosting ?? false   // when you only want the flag
