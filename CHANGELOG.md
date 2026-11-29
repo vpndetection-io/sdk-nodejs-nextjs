@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 2.2.7 - 2026-11-29
+
+### Features
+
+- Require vpndetection 5.24.0: a free key's answer without is_vpn is read ([`bea4784`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/bea47849f5f5521a7f6f422870149a73d9f9129a))
+
+### Fixes
+
+- Forward isVpn only where the API sent is_vpn, for a free key past its full answers ([`b5f6bd0`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/b5f6bd0b3c2474f41314dc68cbc04780d288677b))
+- README: the free plan, and what a free key's answers hold ([`f053e2e`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/f053e2ea9db506fca3e03c65563307738de114e1))
+
 ## 2.2.6 - 2026-11-28
 
 ### Fixes
