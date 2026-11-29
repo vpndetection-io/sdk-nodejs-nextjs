@@ -32,7 +32,6 @@ function serve(options) {
                 ip: forwarded.ip ?? null,
                 error: forwarded.error ?? null,
                 members: Object.keys(forwarded.result ?? {}).sort(),
-                trialExpired: forwarded.result?.trial_expired ?? null,
             },
         };
     };
@@ -56,12 +55,15 @@ for (const rung of RUNGS) {
         const call = serve({ apiKey: keyFor(rung) || undefined });
         const res = await call();
         assert.equal(res.status, 200, 'enrichment alone must never refuse a request');
+        // A free key past its organization's day is a failed lookup: the client raised quota_exceeded, so the
+        // request passed with no answer forwarded.
+        if (rung.tier === 'free' && res.body.error === 'quota_exceeded') {
+            assert.deepEqual(res.body.members, [], 'a capped lookup forwards no answer');
+            return;
+        }
         assert.equal(res.body.error, null, `lookup failed: ${res.body.error}`);
         assert.equal(res.body.ip, VPN_IP);
-        // Every answer carries is_vpn but a free key's past its organization's full answers for the day,
-        // which says so with trial_expired.
-        assert.equal(res.body.members.includes('is_vpn'), res.body.trialExpired !== true,
-            'is_vpn is served unless trial_expired is true');
+        assert.ok(res.body.members.includes('is_vpn'), 'a full answer carries is_vpn');
     });
 }
 

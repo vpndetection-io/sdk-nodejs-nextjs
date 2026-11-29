@@ -12,7 +12,7 @@
         "next": "16.4.1",
         "react": "19.2.0",
         "react-dom": "19.2.0",
-        "vpndetection-next": "^2.0.0"
+        "vpndetection-next": "^3.0.0"
     },
     "scripts": {
         "test": "node --test test/*.test.mjs",
