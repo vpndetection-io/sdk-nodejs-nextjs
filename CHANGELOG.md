@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Require vpndetection 6.0.0: a capped answer raises quota_exceeded, and the middleware fails open and logs it ([`0c5c590`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/0c5c590e8bc84efc74b86433e7bb15da280ef3f0))
+
+### Fixes
+
+- README and tests: a capped lookup fails open with no answer, and absent is not false ([`914c90b`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/914c90baab5a8ee639486f127f136edfae62702f))
+
 ## 2.2.7 - 2026-11-29
 
 ### Features
