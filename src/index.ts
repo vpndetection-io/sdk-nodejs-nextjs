@@ -15,6 +15,11 @@ export const LOOKUP_HEADER = 'x-vpndetection';
 /** What `readLookup` gives back. The detail objects are carried through as served. */
 export interface ForwardedLookup {
     ip?: string;
+    /**
+     * Whether the address is VPN infrastructure, as the API said. Absent when the lookup failed, and when the API
+     * left it out: a free key's answer past its organization's full answers for the day, when `result.trial_expired`
+     * is true, so a missing flag never reads as "not a VPN".
+     */
     isVpn?: boolean;
     blocked: boolean;
     error?: string;
@@ -190,7 +195,8 @@ function toForwarded(lookup: Lookup): ForwardedLookup {
     return {
         ...(lookup.ip === undefined ? {} : { ip: lookup.ip }),
         ...(lookup.result === undefined ? {} : {
-            isVpn: lookup.result.isVpn,
+            // Only what the API sent: `Result` reads a missing `is_vpn` as false, which is no answer.
+            ...('is_vpn' in lookup.result.raw ? { isVpn: lookup.result.isVpn } : {}),
             result: lookup.result.raw as unknown as Record<string, unknown>,
         }),
         ...(lookup.error === undefined ? {} : { error: lookup.error.kind }),

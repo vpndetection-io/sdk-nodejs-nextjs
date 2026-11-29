@@ -74,7 +74,15 @@ for (const c of data.middleware.conditions) {
             if (c.bogon === undefined) {
                 assert.equal(forwarded.result?.ip, ip, c.why);
             }
-            assert.equal(forwarded.isVpn, c.body?.is_vpn ?? false, c.why);
+            // The record carries isVpn only where the API sent is_vpn (a bogon's local answer does): a free key's
+            // answer past its organization's full answers for the day has none, and no false stands in for it.
+            const sent = c.bogon === undefined ? c.body?.is_vpn : false;
+            if (sent === undefined) {
+                assert.equal('isVpn' in forwarded, false, c.why);
+                assert.equal('is_vpn' in forwarded.result, false, c.why);
+            } else {
+                assert.equal(forwarded.isVpn, sent, c.why);
+            }
             assert.equal(forwarded.blocked, false, c.why);
         }
         const missing = c.expect.missing.map((m) => MEMBER[m] ?? m);

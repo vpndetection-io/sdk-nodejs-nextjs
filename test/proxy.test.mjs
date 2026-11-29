@@ -243,6 +243,39 @@ test('selectors read what they say they read', () => {
         'Next has no socket peer, so with no forwarded header there is no address');
 });
 
+// A free key past its organization's full answers for the day gets the basics, with no is_vpn. The record the
+// app reads carries no isVpn either, so a missing flag is never "not a VPN", and a condition on it never matches:
+// it is a plan gap, reported under onMissingField, where a lookup refusing the answer fails open with no verdict.
+test('an answer without is_vpn forwards no isVpn and is a plan gap for a condition on it', async () => {
+    const basics = { is_relay: false, is_tor: false, trial_expired: true };
+    const warnings = [];
+    const proxy = createProxy({
+        client: stubClient(basics).client, ipSelector: fixedIp, blockCondition: { isVpn: true },
+        onWarn: (m) => warnings.push(m),
+    });
+    const response = await proxy(request());
+    assert.equal(response.status, 200);
+
+    const forwarded = readLookup(overriddenHeaders(response));
+    assert.equal(forwarded.ip, PUBLIC_IP);
+    assert.equal(forwarded.error, undefined);
+    assert.equal(forwarded.blocked, false);
+    assert.equal('isVpn' in forwarded, false);
+    assert.equal('is_vpn' in forwarded.result, false);
+    assert.equal(forwarded.result.trial_expired, true);
+    assert.equal(warnings.filter((m) => /blockCondition names isVpn,/.test(m)).length, 1, warnings.join('; '));
+
+    const guard = createGuard({ client: stubClient(basics).client, ipSelector: fixedIp, onWarn: () => {} });
+    const lookup = await guard(request());
+    assert.equal(lookup.result.isVpn, false, 'the result keeps its type: false is "not in this answer"');
+
+    const strict = createProxy({
+        client: stubClient(basics).client, ipSelector: fixedIp, blockCondition: { isVpn: true },
+        onMissingField: 'throw',
+    });
+    await assert.rejects(() => strict(request()), /blockCondition names isVpn,/);
+});
+
 test('no resolvable address fails open rather than blocking everyone', async () => {
     const { client: client } = stubClient();
     const warnings = [];
