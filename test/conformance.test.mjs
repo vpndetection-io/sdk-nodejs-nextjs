@@ -74,8 +74,8 @@ for (const c of data.middleware.conditions) {
             if (c.bogon === undefined) {
                 assert.equal(forwarded.result?.ip, ip, c.why);
             }
-            // The record carries isVpn only where the API sent is_vpn (a bogon's local answer does): a free key's
-            // answer past its organization's full answers for the day has none, and no false stands in for it.
+            // The record carries isVpn only where the API sent is_vpn (a bogon's local answer does): an answer
+            // without it has none, and no false stands in for it.
             const sent = c.bogon === undefined ? c.body?.is_vpn : false;
             if (sent === undefined) {
                 assert.equal('isVpn' in forwarded, false, c.why);
@@ -103,6 +103,41 @@ for (const c of data.middleware.invalidConditions) {
         );
     });
 }
+
+// A capped lookup is a failed one: nothing is forwarded but the error and no condition is evaluated, so it
+// passes (failClosed refuses it), and it is logged at error level, naming quota_exceeded, once a minute.
+test('corpus: a capped lookup is a failed lookup', async () => {
+    const c = data.middleware.capped;
+    const capped = () => new VPNDetection({
+        cache: false, retries: 0, apiKey: 'key',
+        fetch: async () => new Response(JSON.stringify(c.body), {
+            status: 200, headers: { 'content-type': 'application/json' },
+        }),
+    });
+    const logs = [];
+    const warnings = [];
+    const open = createProxy({
+        client: capped(), ipSelector: () => c.body.ip, blockCondition: toIdiom(c.condition),
+        onError: (m) => logs.push(m), onWarn: (m) => warnings.push(m),
+    });
+    for (let i = 0; i < 4; i++) {
+        const res = await open(request());
+        assert.equal(res.status === 200, c.expect.failOpen.passes, c.why);
+        const forwarded = readLookup(overriddenHeaders(res));
+        assert.equal(forwarded?.result !== undefined, c.expect.failOpen.attached, c.why);
+        assert.equal(forwarded?.error, 'quota_exceeded', c.why);
+        assert.equal(forwarded?.blocked, false, c.why);
+    }
+    assert.equal(logs.length, 1, `one log a minute, not one per request: ${logs.join('; ')}`);
+    assert.match(logs[0], new RegExp(c.expect.log.names), c.why);
+    assert.deepEqual(warnings, [], 'no condition was evaluated, so no plan gap is reported');
+
+    const closed = createProxy({
+        client: capped(), ipSelector: () => c.body.ip, blockCondition: toIdiom(c.condition), failClosed: true,
+        onError: () => {},
+    });
+    assert.equal((await closed(request())).status === 200, c.expect.failClosed.passes, c.why);
+});
 
 test('the corpus is the one emitted for this repo', () => {
     assert.ok(data.middleware.conditions.length > 0, 'no middleware corpus - run emit.mjs');

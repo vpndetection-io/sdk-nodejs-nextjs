@@ -17,8 +17,7 @@ export interface ForwardedLookup {
     ip?: string;
     /**
      * Whether the address is VPN infrastructure, as the API said. Absent when the lookup failed, and when the API
-     * left it out: a free key's answer past its organization's full answers for the day, when `result.trial_expired`
-     * is true, so a missing flag never reads as "not a VPN".
+     * left it out, so a missing flag never reads as "not a VPN".
      */
     isVpn?: boolean;
     blocked: boolean;
@@ -48,6 +47,11 @@ export interface Options extends MiddlewareOptions<NextRequest> {
  * // proxy.ts
  * export const proxy = createProxy({ apiKey: process.env.VPNDETECTION_API_KEY });
  * ```
+ *
+ * A lookup that fails - network, quota, an outage of ours - lets the request through and forwards
+ * only its `error`, unless you set `failClosed`. A key past its organization's allowance is one: the
+ * client raises `quota_exceeded`, no answer is forwarded and no condition is evaluated, and it is
+ * logged at error level (`onError`) at most once a minute.
  *
  * If your proxy already does other work, use {@link createGuard} instead and
  * call it from your own function.
@@ -195,8 +199,8 @@ function toForwarded(lookup: Lookup): ForwardedLookup {
     return {
         ...(lookup.ip === undefined ? {} : { ip: lookup.ip }),
         ...(lookup.result === undefined ? {} : {
-            // Only what the API sent: `Result` reads a missing `is_vpn` as false, which is no answer.
-            ...('is_vpn' in lookup.result.raw ? { isVpn: lookup.result.isVpn } : {}),
+            // Only what the API sent: a missing `is_vpn` is no answer, and no false stands in for it.
+            ...(lookup.result.isVpn === undefined ? {} : { isVpn: lookup.result.isVpn }),
             result: lookup.result.raw as unknown as Record<string, unknown>,
         }),
         ...(lookup.error === undefined ? {} : { error: lookup.error.kind }),

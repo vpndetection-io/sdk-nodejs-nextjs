@@ -243,11 +243,11 @@ test('selectors read what they say they read', () => {
         'Next has no socket peer, so with no forwarded header there is no address');
 });
 
-// A free key past its organization's full answers for the day gets the basics, with no is_vpn. The record the
-// app reads carries no isVpn either, so a missing flag is never "not a VPN", and a condition on it never matches:
-// it is a plan gap, reported under onMissingField, where a lookup refusing the answer fails open with no verdict.
+// An answer without is_vpn forwards no isVpn either, so a missing flag is never "not a VPN", and a condition on
+// it never matches: it is a plan gap, reported under onMissingField. The API leaves is_vpn out of the basics a
+// capped key gets, which raise before they reach the proxy (the next test).
 test('an answer without is_vpn forwards no isVpn and is a plan gap for a condition on it', async () => {
-    const basics = { is_relay: false, is_tor: false, trial_expired: true };
+    const basics = { is_relay: false, is_tor: false };
     const warnings = [];
     const proxy = createProxy({
         client: stubClient(basics).client, ipSelector: fixedIp, blockCondition: { isVpn: true },
@@ -262,18 +262,58 @@ test('an answer without is_vpn forwards no isVpn and is a plan gap for a conditi
     assert.equal(forwarded.blocked, false);
     assert.equal('isVpn' in forwarded, false);
     assert.equal('is_vpn' in forwarded.result, false);
-    assert.equal(forwarded.result.trial_expired, true);
     assert.equal(warnings.filter((m) => /blockCondition names isVpn,/.test(m)).length, 1, warnings.join('; '));
 
     const guard = createGuard({ client: stubClient(basics).client, ipSelector: fixedIp, onWarn: () => {} });
     const lookup = await guard(request());
-    assert.equal(lookup.result.isVpn, false, 'the result keeps its type: false is "not in this answer"');
+    assert.equal(lookup.result.isVpn, undefined, 'the result reads it absent, never false');
 
     const strict = createProxy({
         client: stubClient(basics).client, ipSelector: fixedIp, blockCondition: { isVpn: true },
         onMissingField: 'throw',
     });
     await assert.rejects(() => strict(request()), /blockCondition names isVpn,/);
+});
+
+// A capped lookup is a failed one: the base client raises quota_exceeded, so the request passes with no answer
+// forwarded and no condition evaluated, failClosed refuses it, and the error log names quota_exceeded, once.
+test('a capped lookup fails open with no answer, fails closed on request, and logs once', async () => {
+    const capped = { is_relay: false, is_tor: false, cap_reached: true };
+    const logs = [];
+    const warnings = [];
+    const proxy = createProxy({
+        client: stubClient(capped).client, ipSelector: fixedIp, blockCondition: { isVpn: true },
+        onError: (m) => logs.push(m), onWarn: (m) => warnings.push(m),
+    });
+    for (let i = 0; i < 3; i++) {
+        const response = await proxy(request());
+        assert.equal(response.status, 200, 'fails open');
+        const forwarded = readLookup(overriddenHeaders(response));
+        assert.equal(forwarded.error, 'quota_exceeded');
+        assert.equal(forwarded.result, undefined, 'no answer is forwarded');
+        assert.equal(forwarded.blocked, false);
+    }
+    assert.equal(logs.length, 1, logs.join('; '));
+    assert.match(logs[0], /quota_exceeded/);
+    assert.deepEqual(warnings, [], 'no condition was evaluated');
+
+    const closedLogs = [];
+    const closed = createProxy({
+        client: stubClient(capped).client, ipSelector: fixedIp, blockCondition: { isVpn: true }, failClosed: true,
+        onError: (m) => closedLogs.push(m),
+    });
+    assert.equal((await closed(request())).status, 403, 'failClosed refuses it');
+    assert.equal(closedLogs.length, 1);
+
+    const quiet = [];
+    const fine = createProxy({
+        client: stubClient({ is_vpn: false, cap_reached: false }).client, ipSelector: fixedIp,
+        blockCondition: { isVpn: true }, onError: (m) => quiet.push(m),
+    });
+    const ok = await fine(request());
+    assert.equal(ok.status, 200);
+    assert.equal(readLookup(overriddenHeaders(ok)).error, undefined);
+    assert.deepEqual(quiet, [], 'an uncapped request logs nothing');
 });
 
 test('no resolvable address fails open rather than blocking everyone', async () => {

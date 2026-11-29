@@ -168,6 +168,8 @@ Turn it off with `forward: false` if you only ever block and never read the answ
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `failClosed: true` to block instead.
 
+A key past its organization's allowance is a failed lookup too. The client raises `quota_exceeded` for an answer with `capReached` true, so the request is let through with no `result` forwarded and no condition evaluated, `lookup.error` is `quota_exceeded`, and `failClosed` refuses it. It is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default).
+
 ## Cost and latency
 
 Answers are cached for an hour per proxy instance, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2500 ms by default and not retried: on a request path, failing open fast beats holding a visitor while we retry.
@@ -188,7 +190,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
 
-`is_vpn` is absent from a free key's answer past your organization's full answers for the day, when `trial_expired` is true. `readLookup` then carries no `isVpn` and its `result` has no `is_vpn`, so a missing flag never reads as "not a VPN"; `lookup.result` on a `createGuard` answer reads `isVpn` as `false` there, which means "not in this answer". A `blockCondition` on `isVpn` against that answer is reported under `onMissingField` and never matches.
+`is_vpn` and the AS's `type` are absent from the basics too. `readLookup` then carries no `isVpn` and its `result` has no `is_vpn`, so a missing flag never reads as "not a VPN"; `lookup.result` on a `createGuard` answer reads `isVpn` and `asn.type` as `undefined`, never `false` or `''`. A `blockCondition` on `isVpn` against that answer is reported under `onMissingField` and never matches.
 
 ```ts
 lookup.result?.is_hosting ?? false   // when you only want the flag
