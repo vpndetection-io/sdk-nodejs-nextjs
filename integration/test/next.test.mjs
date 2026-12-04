@@ -55,15 +55,15 @@ for (const rung of RUNGS) {
         const call = serve({ apiKey: keyFor(rung) || undefined });
         const res = await call();
         assert.equal(res.status, 200, 'enrichment alone must never refuse a request');
-        // A free key past its organization's day is a failed lookup: the client raised quota_exceeded, so the
+        // A free key past its organization's quota is a failed lookup: the client raised quota_exceeded, so the
         // request passed with no answer forwarded.
         if (rung.tier === 'free' && res.body.error === 'quota_exceeded') {
-            assert.deepEqual(res.body.members, [], 'a capped lookup forwards no answer');
+            assert.deepEqual(res.body.members, [], 'a spent quota forwards no answer');
             return;
         }
         assert.equal(res.body.error, null, `lookup failed: ${res.body.error}`);
         assert.equal(res.body.ip, VPN_IP);
-        assert.ok(res.body.members.includes('is_vpn'), 'a full answer carries is_vpn');
+        assert.ok(res.body.members.includes('is_vpn'), 'every answer carries is_vpn');
     });
 }
 
