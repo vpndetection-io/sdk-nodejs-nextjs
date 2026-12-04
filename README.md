@@ -15,7 +15,7 @@ npm install vpndetection-next
 
 Requires Node.js 22 or newer and Next.js 15 or newer. The proxy runs on the Node.js runtime and, on Next 15, on the Edge runtime too.
 
-Lookups need no API key to try: the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup, the hosting, CDN and proxy flags and the provider behind each flag among them: create a key in the [console](https://app.vpndetection.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets, which this proxy treats as [a failed lookup](#when-a-lookup-fails). The Data plan answers every field, the hosting, CDN and proxy flags and the provider behind each flag among them ([pricing](https://vpndetection.io/pricing)).
 
 Next 16 renamed the file convention from `middleware.ts` to `proxy.ts`, and the export from `middleware` to `proxy`. Both work on 16, though `middleware.ts` logs a deprecation, so use whichever your version supports.
 
@@ -110,7 +110,7 @@ export const proxy = createProxy({
 });
 ```
 
-A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. A verdict needs a paid plan or a free key's full answers: a served answer without one is reported once under `onMissingField`. The verdict is a paid member, so an app with no key gets no bot pass.
+A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. A verdict needs a paid plan: a served answer without one is reported once under `onMissingField`. The verdict is a paid member, so an app on a free key gets no bot pass.
 
 ## Doing other work in the same proxy
 
@@ -168,7 +168,7 @@ Turn it off with `forward: false` if you only ever block and never read the answ
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `failClosed: true` to block instead.
 
-A key past its organization's allowance is a failed lookup too. The client raises `quota_exceeded` for an answer with `capReached` true, so the request is let through with no `result` forwarded and no condition evaluated, `lookup.error` is `quota_exceeded`, and `failClosed` refuses it. It is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default).
+A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` forwarded and no condition evaluated, `lookup.error` is `quota_exceeded`, and `failClosed` refuses it. An answer whose `capReached` is true (none is today) fails the same way and is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default).
 
 ## Cost and latency
 
@@ -188,15 +188,15 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan's basics leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, and the AS's `type`, and of the detail behind each flag they answer only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
+A free key's answers leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag they carry only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
 
-`is_vpn` and the AS's `type` are absent from the basics too. `readLookup` then carries no `isVpn` and its `result` has no `is_vpn`, so a missing flag never reads as "not a VPN"; `lookup.result` on a `createGuard` answer reads `isVpn` and `asn.type` as `undefined`, never `false` or `''`. A `blockCondition` on `isVpn` against that answer is reported under `onMissingField` and never matches.
+`is_vpn` and the AS's `type` are absent when an answer leaves them out: the AS's `type` on a free key's answers, and `is_vpn` on any answer that ever lacked it. `readLookup` then carries no `isVpn` and its `result` has no `is_vpn`, so a missing flag never reads as "not a VPN"; `lookup.result` on a `createGuard` answer reads `isVpn` and `asn.type` as `undefined`, never `false` or `''`. A `blockCondition` on `isVpn` against that answer is reported under `onMissingField` and never matches.
 
 ```ts
 lookup.result?.is_hosting ?? false   // when you only want the flag
 ```
 
-A `blockCondition` naming a member your plan does not serve can never match, so the proxy warns once instead of failing silently. Set `onMissingField: 'throw'` to make it an error. A condition on `isBot` or `asn.type` with no key is one: both are a paid plan's, so it never matches and is reported as missing, `asn.type` by its path.
+A `blockCondition` naming a member your plan does not serve can never match, so the proxy warns once instead of failing silently. Set `onMissingField: 'throw'` to make it an error. A condition on `isBot` or `asn.type` with a free key is one: both are a paid plan's, so it never matches and is reported as missing, `asn.type` by its path.
 
 ## Other Libraries
 
