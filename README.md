@@ -188,7 +188,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-A free key's answers leave out `isHosting`, `isCdn`, the four proxy flags, the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag they carry only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
+A free key's answers leave out `isHosting`, `isCdn`, the five proxy flags (`isIspproxy` among them), the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag, `ispproxy` included, they carry only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
 
 `is_vpn` and the AS's `type` are absent when an answer leaves them out: the AS's `type` on a free key's answers, and `is_vpn` on any answer that ever lacked it. `readLookup` then carries no `isVpn` and its `result` has no `is_vpn`, so a missing flag never reads as "not a VPN"; `lookup.result` on a `createGuard` answer reads `isVpn` and `asn.type` as `undefined`, never `false` or `''`. A `blockCondition` on `isVpn` against that answer is reported under `onMissingField` and never matches.
 
