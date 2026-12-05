@@ -50,8 +50,8 @@ export interface Options extends MiddlewareOptions<NextRequest> {
  *
  * A lookup that fails - network, quota, an outage of ours - lets the request through and forwards
  * only its `error`, unless you set `failClosed`. A key past its organization's quota is one: the
- * client raises `quota_exceeded`, no answer is forwarded and no condition is evaluated. An answer
- * whose `capReached` is true (none is today) is logged at error level (`onError`) at most once a minute.
+ * client raises `quota_exceeded`, no answer is forwarded and no condition is evaluated, and it is logged
+ * at error level (`onError`) at most once a minute, as an answer whose `capReached` is true (none is today) is.
  *
  * If your proxy already does other work, use {@link createGuard} instead and
  * call it from your own function.

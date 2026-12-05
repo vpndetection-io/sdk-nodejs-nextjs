@@ -168,7 +168,7 @@ Turn it off with `forward: false` if you only ever block and never read the answ
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `failClosed: true` to block instead.
 
-A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` forwarded and no condition evaluated, `lookup.error` is `quota_exceeded`, and `failClosed` refuses it. An answer whose `capReached` is true (none is today) fails the same way and is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default).
+A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` forwarded and no condition evaluated, `lookup.error` is `quota_exceeded`, and `failClosed` refuses it. A spent quota is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default). An answer whose `capReached` is true (none is today) fails the same way and shares that log.
 
 ## Cost and latency
 

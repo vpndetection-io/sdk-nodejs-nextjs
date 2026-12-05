@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 
 import { NextRequest } from 'next/server.js';
@@ -137,6 +138,77 @@ test('corpus: a capped lookup is a failed lookup', async () => {
         onError: () => {},
     });
     assert.equal((await closed(request())).status === 200, c.expect.failClosed.passes, c.why);
+});
+
+// A key past its quota is refused with a 429 quota_exceeded, with no Retry-After and no answer (the corpus's
+// `quotaSpent`), served here by a local origin. It is a failed lookup like the capped one: nothing is
+// forwarded but the error and no condition is evaluated, so it passes (failClosed refuses it), and it is logged at
+// error level, naming quota_exceeded, once a minute however many requests it fails. A failure that is not a spent
+// quota writes no such line.
+test('corpus: a spent quota is a failed lookup, logged once a minute', async (t) => {
+    const c = data.middleware.quotaSpent;
+    const ip = '45.83.91.1';
+    let spent = true;
+    const origin = createServer((incoming, outgoing) => {
+        incoming.resume();
+        const [status, headers, body] = spent ? [c.status, c.headers, c.body] : [500, {}, { error: 'boom' }];
+        outgoing.writeHead(status, { 'content-type': 'application/json', ...headers });
+        outgoing.end(JSON.stringify(body));
+    });
+    await new Promise((resolve) => origin.listen(0, '127.0.0.1', resolve));
+    t.after(() => {
+        origin.close();
+        origin.closeAllConnections();
+    });
+    const client = () => new VPNDetection({
+        cache: false, retries: 0, apiKey: 'key', baseUrl: `http://127.0.0.1:${origin.address().port}`,
+    });
+    const logs = [];
+    const warnings = [];
+    const open = createProxy({
+        client: client(), ipSelector: () => ip, blockCondition: toIdiom(c.condition),
+        onError: (m) => logs.push(m), onWarn: (m) => warnings.push(m),
+    });
+    for (let i = 0; i < 4; i++) {
+        const res = await open(request());
+        assert.equal(res.status === 200, c.expect.failOpen.passes, c.why);
+        const forwarded = readLookup(overriddenHeaders(res));
+        assert.equal(forwarded?.result !== undefined, c.expect.failOpen.attached, c.why);
+        assert.equal(forwarded?.error, 'quota_exceeded', c.why);
+        assert.equal(forwarded?.blocked, false, c.why);
+    }
+    assert.equal(logs.length, 1, `one log a minute, not one per request: ${logs.join('; ')}`);
+    assert.match(logs[0], new RegExp(c.expect.log.names), c.why);
+    assert.deepEqual(warnings, [], 'no condition was evaluated, so no plan gap is reported');
+
+    const closed = createProxy({
+        client: client(), ipSelector: () => ip, blockCondition: toIdiom(c.condition), failClosed: true,
+        onError: () => {},
+    });
+    assert.equal((await closed(request())).status === 200, c.expect.failClosed.passes, c.why);
+
+    // The default sink is console.error, where the corpus asks for error level.
+    const seen = [];
+    t.mock.method(console, 'error', (m) => seen.push(m));
+    const bare = createProxy({ client: client(), ipSelector: () => ip, blockCondition: toIdiom(c.condition) });
+    for (let i = 0; i < 3; i++) {
+        await bare(request());
+    }
+    assert.equal(seen.length, 1, seen.join('; '));
+    assert.match(seen[0], new RegExp(c.expect.log.names), c.why);
+
+    // Any other failure writes no such line.
+    spent = false;
+    const quiet = [];
+    const other = createProxy({
+        client: client(), ipSelector: () => ip, blockCondition: toIdiom(c.condition), onError: (m) => quiet.push(m),
+    });
+    for (let i = 0; i < 3; i++) {
+        const res = await other(request());
+        assert.equal(res.status, 200, 'it fails open');
+        assert.equal(readLookup(overriddenHeaders(res)).error, 'server_error');
+    }
+    assert.deepEqual(quiet, [], 'a failure that is not a spent quota writes no such line');
 });
 
 test('the corpus is the one emitted for this repo', () => {
