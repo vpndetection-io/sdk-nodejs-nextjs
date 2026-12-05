@@ -243,6 +243,42 @@ test('selectors read what they say they read', () => {
         'Next has no socket peer, so with no forwarded header there is no address');
 });
 
+// RFC 9110 5.3: a repeated field line is one list. A visitor's forged line comes first and the proxy's second,
+// so the depth-1 selector must pick the proxy's entry from the second line, the last of the joined list. Next
+// reads `request.headers`, a Fetch `Headers`, whose `get` joins the lines of a name with ", ", so nothing here is
+// the adapter's own join. The two lines are two entries of the header list, never one string typed with a comma:
+// as pairs and as two `append` calls, through `NextRequest` and the proxy.
+test('a repeated X-Forwarded-For is one list, and depth 1 picks the proxy\'s entry', async () => {
+    const FORGED = '8.8.8.8';
+    const PROXY_ENTRY = '150.172.238.178';
+    const twice = (second) => [
+        new Headers([['x-forwarded-for', FORGED], ['x-forwarded-for', second]]),
+        (() => {
+            const headers = new Headers();
+            headers.append('x-forwarded-for', FORGED);
+            headers.append('x-forwarded-for', second);
+            return headers;
+        })(),
+    ];
+    for (const second of [PROXY_ENTRY, `70.41.3.18, ${PROXY_ENTRY}`]) {
+        for (const headers of twice(second)) {
+            const carried = request(headers);
+            assert.equal(carried.headers.get('x-forwarded-for'), `${FORGED}, ${second}`, 'the lines are one list');
+            assert.equal(xffIpSelector({ depth: 1 })(carried), PROXY_ENTRY);
+            assert.equal(xffIpSelector()(carried), FORGED, 'the left-most entry is still the forgery');
+
+            const { client: client, asked: asked } = stubClient();
+            const proxy = createProxy({ client: client, ipSelector: xffIpSelector({ depth: 1 }) });
+            const response = await proxy(request(headers));
+            assert.equal(response.status, 200);
+            const forwarded = readLookup(overriddenHeaders(response));
+            assert.deepEqual(asked, [PROXY_ENTRY], `${second}: the proxy's entry, never the forged first line's`);
+            assert.equal(forwarded.ip, PROXY_ENTRY);
+            assert.equal(forwarded.result.is_bogon, undefined, 'a public address, looked up rather than answered locally');
+        }
+    }
+});
+
 // An answer without is_vpn forwards no isVpn either, so a missing flag is never "not a VPN", and a condition on
 // it never matches: it is a plan gap, reported under onMissingField. The API leaves is_vpn out of the basics a
 // capped key gets, which raise before they reach the proxy (the next test).
