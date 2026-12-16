@@ -1,0 +1,25 @@
+{
+  "name": "vpndetection-clerk-example",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "7.12.4",
+    "next": "16.5.1",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "vpndetection": "6.2.0",
+    "vpndetection-next": "3.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.3",
+    "@types/react": "19.1.17",
+    "typescript": "5.9.3"
+  }
+}
