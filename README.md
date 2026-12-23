@@ -35,8 +35,11 @@ import { readLookup } from 'vpndetection-next';
 
 async function decide() {
     const visitor = readLookup(await headers())?.result;
-    if (!visitor || visitor.is_relay) {
-        return 'allow'; // no answer came, or it's a relay: an iPhone, or an office
+    if (!visitor) {
+        return 'record'; // no answer came, so nobody was checked
+    }
+    if (visitor.is_relay) {
+        return 'allow'; // an iPhone on Private Relay, or an office
     }
     if (visitor.is_tor) {
         return 'refuse';
@@ -46,14 +49,17 @@ async function decide() {
 
 // For useActionState, which shows the visitor whatever this returns.
 export async function publish(_state: string, form: FormData) {
-    switch (await decide()) {
-        case 'refuse':
-            return 'This advert was not published. Write to us and a person will look at it.';
-        case 'ask':
-            return 'Thank you. Somebody reads your advert before it goes live.';
-        default:
-            return `"${form.get('title')}" is online.`;
+    const outcome = await decide();
+    if (outcome === 'refuse') {
+        return 'This advert was not published. Write to us and a person will look at it.';
     }
+    if (outcome === 'ask') {
+        return 'Thank you. Somebody reads your advert before it goes live.';
+    }
+    if (outcome === 'record') {
+        console.warn('advert published unchecked:', form.get('title'));
+    }
+    return `"${form.get('title')}" is online.`;
 }
 ```
 
