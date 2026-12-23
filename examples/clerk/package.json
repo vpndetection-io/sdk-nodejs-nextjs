@@ -10,16 +10,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clerk/nextjs": "7.12.4",
-    "next": "16.5.1",
-    "react": "19.1.10",
-    "react-dom": "19.1.10",
-    "vpndetection": "6.2.0",
-    "vpndetection-next": "3.0.2"
+    "@clerk/nextjs": "7.15.1",
+    "next": "16.5.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vpndetection": "6.2.3",
+    "vpndetection-next": "3.0.5"
   },
   "devDependencies": {
-    "@types/node": "22.19.3",
-    "@types/react": "19.1.17",
-    "typescript": "5.9.3"
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "typescript": "6.0.3"
   }
 }
