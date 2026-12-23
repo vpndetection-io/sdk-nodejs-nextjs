@@ -3,9 +3,7 @@
 [![npm](https://img.shields.io/npm/v/vpndetection-next.svg)](https://www.npmjs.com/package/vpndetection-next)
 [![license](https://img.shields.io/npm/l/vpndetection-next.svg)](LICENSE)
 
-The official [Next.js](https://nextjs.org) proxy middleware for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs) API: it checks each visitor's IP for VPN, Tor and proxy use, and can block them with a 403.
-
-It classifies the visitor behind each request: VPN, residential proxy, Tor, hosting, CDN, relay. It forwards the answer to your app, where Server Components and Route Handlers can read it. Blocking is opt-in.
+Look visitors up in Next.js's proxy, then read whether they came through a VPN, Tor or a proxy in a page, a route or an action. This is the official middleware for [Next.js](https://nextjs.org) from [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs), and it refuses nobody until you say whom.
 
 ## Getting Started
 
@@ -13,11 +11,9 @@ It classifies the visitor behind each request: VPN, residential proxy, Tor, host
 npm install vpndetection-next
 ```
 
-Requires Node.js 22 or newer and Next.js 15 or newer. The proxy runs on the Node.js runtime and, on Next 15, on the Edge runtime too.
+You need Next.js 15 and Node.js 22, or newer, and an API key. A free one from the [console](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs), no card needed, tells you about VPNs, Tor and privacy relays.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets, which this proxy treats as [a failed lookup](#when-a-lookup-fails). A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs)): the hosting, CDN and proxy flags and the provider behind each flag among them.
-
-Next 16 renamed the file convention from `middleware.ts` to `proxy.ts`, and the export from `middleware` to `proxy`. Both work on 16, though `middleware.ts` logs a deprecation, so use whichever your version supports.
+Suppose people advertise rooms to rent on your site, and the scams among them tend to be posted from behind a VPN. Put the lookup in front of the page where an advert is written:
 
 ```ts
 // proxy.ts
@@ -25,182 +21,158 @@ import { createProxy } from 'vpndetection-next';
 
 export const proxy = createProxy({ apiKey: process.env.VPNDETECTION_API_KEY });
 
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+export const config = { matcher: ['/rooms/new'] };
 ```
 
-On Next 15 the file is `middleware.ts`, and it runs on the Edge runtime unless its `config` asks for `runtime: 'nodejs'`, which is stable from 15.5. Either works:
+Then decide in the Server Action that publishes it:
 
 ```ts
-// middleware.ts, on Next 15
-import { createProxy } from 'vpndetection-next';
+// app/rooms/new/actions.ts
+'use server';
 
-export const middleware = createProxy({ apiKey: process.env.VPNDETECTION_API_KEY });
-
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
-```
-
-Then read the answer anywhere downstream:
-
-```tsx
-// app/page.tsx
-import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { readLookup } from 'vpndetection-next';
 
-async function Greeting() {
-    const lookup = readLookup(await headers());
-    return lookup?.isVpn ? 'Hello, VPN user' : 'Hello';
+async function decide() {
+    const visitor = readLookup(await headers())?.result;
+    if (!visitor || visitor.is_relay) {
+        return 'allow'; // no answer came, or it's a relay: an iPhone, or an office
+    }
+    if (visitor.is_tor) {
+        return 'refuse';
+    }
+    return visitor.is_vpn ? 'ask' : 'allow';
 }
 
-export default function Page() {
-    return (
-        <main>
-            <Suspense fallback="Hello">
-                <Greeting />
-            </Suspense>
-        </main>
-    );
+// For useActionState, which shows the visitor whatever this returns.
+export async function publish(_state: string, form: FormData) {
+    switch (await decide()) {
+        case 'refuse':
+            return 'This advert was not published. Write to us and a person will look at it.';
+        case 'ask':
+            return 'Thank you. Somebody reads your advert before it goes live.';
+        default:
+            return `"${form.get('title')}" is online.`;
+    }
 }
 ```
 
-The read of `headers()` sits inside `<Suspense>` because a new Next 16 app turns Cache Components on, and `next build` then refuses a page that reads request data outside one.
+`result` is the answer as the API wrote it, hence `is_vpn`. Inside the proxy file the same field is spelled `isVpn`.
 
-By default nothing is blocked. Your own code decides what to do with the answer, since whether a VPN visitor is a problem depends on what they're doing.
+A Route Handler reads it with `readLookup(request.headers)`. In a page, put the component that reads it inside `<Suspense>`: new apps have Cache Components on, and `next build` stops at a page that reads headers outside one.
 
-**Set a `matcher`.** Without one the proxy runs on every request including static assets, which costs a lookup each.
+On Next.js 15 the file is `middleware.ts` and it exports `middleware`. It works on the Edge runtime, which is that version's default, and with `runtime: 'nodejs'` in its `config` from 15.5. Next.js 16 still runs a `middleware.ts`, with a deprecation warning. If TypeScript claims that `apiKey` doesn't exist, set `moduleResolution` to `bundler` in your `tsconfig.json`.
 
-## Blocking
+## Where the client address comes from
 
-Pass a `blockCondition` and a matching request is answered with `403` and never reaches your app.
+Next.js hands a proxy no connection to read an address from, only headers. So the left-most entry of `X-Forwarded-For` is taken, and that is right on Vercel, which overwrites whatever the visitor sent. A proxy that adds to the header instead leaves the visitor's own text on the left, and then anybody can claim to be anybody:
+
+| In front of your app | Pass to `createProxy` |
+| --- | --- |
+| Vercel, or a proxy of yours that overwrites the header | nothing |
+| one load balancer or nginx that adds to it | `ipSelector: xffIpSelector({ depth: 1 })`, the address it saw. With two in a row, `depth: 2` |
+| Cloudflare, when it's the only way in | `ipSelector: headerIpSelector('CF-Connecting-IP')` |
+| nothing: `next start`, open to the internet | put a proxy there first, since Next.js writes this header only when the visitor didn't |
+
+Both selectors come from `vpndetection-next`. `headerIpSelector` takes its header from every connection, so somebody who reaches your server around Cloudflare picks their own address. Any function from a `NextRequest` to an address will do as well.
+
+The console warns once when the address isn't a public one. On your own machine that is `::1` and normal, and `curl -H 'X-Forwarded-For: 138.199.33.96'` makes you a VPN user in Sydney. In production it means that you picked the wrong row.
+
+## Read the answer only where the proxy ran
+
+The answer travels to your code in a request header, `x-vpndetection`. Where the proxy runs, the visitor's own copy of that header is deleted first. **On a route your `matcher` leaves out nobody deletes it, and `readLookup` returns whatever the visitor typed.**
+
+A Server Action posts to the page it's used on, so every page with that form belongs in the matcher too. Leave one out and the action finds no answer, which lets everybody in without a word.
+
+If the whole site needs the answer, leave out only the files Next.js serves itself, since without a `matcher` the proxy runs for every script and picture as well:
 
 ```ts
-export const proxy = createProxy({
-    apiKey: process.env.VPNDETECTION_API_KEY,
-    blockCondition: { isVpn: true },
-});
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
 ```
 
-A condition is written in the shape of a result, and only the members you name are considered. That lets it reach the evidence, not just the flags:
+Set `forward: false` if the proxy does all the deciding.
+
+## Refuse before the page renders
 
 ```ts
-blockCondition: { isVpn: true, vpn: { provider: 'nordvpn' } }         // one provider
-blockCondition: { isResproxy: true, resproxy: { hits: { gte: 5 } } }  // a numeric threshold
-blockCondition: { vpn: { confidence: ['high', 'medium'] } }           // any of these
-blockCondition: [{ isTor: true }, { isResproxy: true }]               // a list is OR
-blockCondition: { isBot: true }                                       // a bot, such as a crawler, on a plan that answers it
-```
-
-Values are matched by equality, strings without regard to case. An array means any-of. `{ gte, gt, lte, lt }` compares numbers, and every bound you give must hold, so two of them are a range. A member the answer holds as a list (`web`, `pubproxy.protocols`, `bittorrent.clients`, `bot.agents`, `bot.categories`) matches when any element does: `{ pubproxy: { protocols: 'socks5' } }` matches a proxy that speaks SOCKS5 among others, and an object term such as `{ web: { port: 443 } }` must match one element in full. Members you set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the proxy is created rather than silently blocking all your traffic.
-
-Replace the refusal with `onBlocked`. A redirect is usually friendlier than a 403:
-
-```ts
-onBlocked: (request) => NextResponse.redirect(new URL('/no-vpn', request.url)),
-```
-
-## Let a verified crawler through
-
-`allowBots` sends a request's own `User-Agent` with its lookup when it names a crawler, and a request whose answer's `userAgent.verdict` is `verified`, a crawler its operator vouches for such as Googlebot from Google's addresses, is never blocked, whatever `blockCondition` matches. The answer is still forwarded, its `user_agent` included:
-
-```ts
-export const proxy = createProxy({
-    apiKey: process.env.VPNDETECTION_API_KEY,
-    blockCondition: { isBot: true },
-    allowBots: true,
-});
-```
-
-A client claiming to be a crawler from an address its operator does not vouch for reads `spoofed`, so `blockCondition: { userAgent: { verdict: 'spoofed' } }` refuses a forged crawler. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. It is off by default, and then no agent is sent and the cache keeps one answer per address rather than one per address and agent. Not every plan answers the verdict ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs)): on a key whose plan does not, no crawler is let through, and a served answer without one is reported once under `onMissingField`.
-
-## Doing other work in the same proxy
-
-Most apps already have a proxy. Use `createGuard` and call it from yours:
-
-```ts
+// proxy.ts
 import { NextResponse } from 'next/server';
+import { createProxy } from 'vpndetection-next';
+
+export const proxy = createProxy({
+    apiKey: process.env.VPNDETECTION_API_KEY,
+    blockCondition: { isTor: true },
+    onBlocked: (request) => NextResponse.redirect(new URL('/no-tor', request.url)),
+});
+
+export const config = { matcher: ['/rooms/new'] };
+```
+
+If you leave `onBlocked` out, the answer is a `403` with `{"error":"access denied"}`. A page you send them to must be outside the matcher, or it is refused in turn and the browser goes round until it gives up.
+
+An array refuses on any of its conditions, so `[{ isTor: true }, { isPubproxy: true }]` is Tor or, on a paid plan that answers it, an open proxy. What [a condition can't say](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs) is "unless", and a rule with an exception goes in code.
+
+## When your proxy already does something
+
+`createGuard` makes the lookup and leaves the rest to you. Here servers are turned away, bar the relays that phones and offices use, and everyone else gets a cookie:
+
+```ts
+// proxy.ts
+import { NextResponse, type NextRequest } from 'next/server';
 import { createGuard } from 'vpndetection-next';
 
 const guard = createGuard({ apiKey: process.env.VPNDETECTION_API_KEY });
 
 export async function proxy(request: NextRequest) {
     const lookup = await guard(request);
-    if (lookup?.result?.isTor) {
-        return NextResponse.redirect(new URL('/verify', request.url));
+    const visitor = lookup?.result;
+    if (visitor?.isHosting && !visitor.isRelay) {
+        return NextResponse.redirect(new URL('/are-you-a-person', request.url));
     }
-    return guard.forward(request, lookup);
+    const response = guard.forward(request, lookup);
+    response.cookies.set('market', visitor?.location?.country ?? 'GB');
+    return response;
 }
+
+export const config = { matcher: ['/rooms/:path*'] };
 ```
 
-`guard.forward` continues to your app carrying the answer. Return it rather than a bare `NextResponse.next()`, or nothing downstream can read the lookup.
+Build on the response from `guard.forward`. A bare `NextResponse.next()` loses the answer, and lets a forged header through. A `blockCondition` or `failClosed` given to `createGuard` turns nobody away by itself: it sets `lookup.blocked`, and your function has to act on that. `isHosting` is a field of [some paid plans](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs).
 
-## Where the client address comes from
+## Keep Googlebot
 
-Get this setting right, or none of the above works. Next makes it more your problem than most frameworks do.
+A condition on servers or bots also catches the crawlers you want. With `allowBots: true` the proxy sends a crawler's `User-Agent` along with its address, and lets it through when the company it names vouches for that address. A condition of `{ userAgent: { verdict: 'spoofed' } }` then refuses the impostors. The verdict comes with some paid plans, and there's a guide to [telling the two apart](https://docs.vpndetection.io/guides/verify-crawlers?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs).
 
-**Next has no socket peer to offer.** `NextRequest.ip` was removed in Next 15, and a proxy runs ahead of the server, so a forwarded header is the only address available. This is the one place where the default is a header rather than a connection.
+## When no answer comes
 
-The default reads the left-most `X-Forwarded-For` entry. That is correct when the platform in front of you **overwrites** the header, which Vercel does and any ingress you control can be configured to. Behind something that **appends**, the left-most entry is whatever the visitor sent, and detection silently does nothing.
+The visitor gets in, `result` is missing and `error` names the reason, such as `network` or `unauthorized`. Only a [used-up quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs#past-your-quota) is logged, once a minute on `console.error`. A mistyped key is silent, so look at `readLookup(...)?.error` once after you deploy. `failClosed: true` refuses instead, which suits an admin page better than a front page.
 
-For a platform that writes its own header, name it:
+A lookup holds the visitor for 2.5 seconds at most and isn't retried. Each instance remembers an address for an hour, so short-lived serverless instances ask more often than one long-running server. A narrow matcher keeps the count down, and past a few million visitors a day [a file on your own disk](https://docs.vpndetection.io/get-started/api-or-database?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs) serves you better.
 
-```ts
-import { headerIpSelector } from 'vpndetection-next';
+## Options of `createProxy` and `createGuard`
 
-createProxy({
-    apiKey: process.env.VPNDETECTION_API_KEY,
-    ipSelector: headerIpSelector('CF-Connecting-IP'),  // or True-Client-IP, or your own
-});
-```
+| Option | Type | Default |
+| --- | --- | --- |
+| `apiKey` | your key, as text | |
+| `blockCondition` | a condition, or an array where any one is enough | none, so nobody is refused |
+| `onBlocked` | `(request, lookup) => NextResponse`, async or not; `createProxy` alone calls it | a `403` in JSON |
+| `ipSelector` | `(request) => string \| undefined` | the left-most `X-Forwarded-For` |
+| `skip` | `(request) => boolean`, where `true` means no lookup | |
+| `forward` | boolean | `true` |
+| `failClosed` | boolean | `false` |
+| `allowBots` | boolean | `false` |
+| `timeoutMs` | milliseconds for one attempt | `2500` |
+| `retries` | how many attempts more | `0` |
+| `cache` | `{ max, ttlMs }`, or `false` | 10,000 addresses for an hour |
+| `client` | your own `VPNDetection` from `vpndetection` | a new one |
+| `onMissingField` | what a condition on a field your key lacks does: `'warn'`, `'throw'` or `'ignore'` | `'warn'` |
+| `onWarn`, `onError` | `(message) => void` | the console |
 
-That header is read from every connection, whatever your proxy settings, so name it only when your edge is the one way in: let only its published address ranges reach the app, or have your own proxy drop the header from every other connection. Otherwise a visitor who reaches the app directly picks the address that gets looked up.
+A misspelled option is ignored, and the console names it when the proxy starts.
 
-If you know how many proxies sit in front, count from the right: `xffIpSelector({ depth: 1 })` is the address your nearest proxy saw. Anything else, pass your own function: it receives the `NextRequest` and returns an address.
+## What your key leaves out
 
-If the address resolves to a private one, or to nothing at all, the proxy says so once on `console.warn`. That is expected running locally and is the signal to fix your configuration anywhere else.
-
-## The forwarded header
-
-The answer travels to your app on `x-vpndetection`, because a proxy runs in its own context and a request header is the only thing that crosses into it.
-
-**Any copy the caller sent is deleted before ours is written.** That overwrite is the entire basis of trusting it downstream: without it a visitor could set the header themselves and tell your app whatever they liked about their own address. It is the same rule an ingress follows for a real-IP header, and it holds even when the request was skipped.
-
-Turn it off with `forward: false` if you only ever block and never read the answer.
-
-## When a lookup fails
-
-The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Pass `failClosed: true` to block instead.
-
-A key past its organization's quota is a failed lookup too. The client raises `quota_exceeded`, so the request is let through with no `result` forwarded and no condition evaluated, `lookup.error` is `quota_exceeded`, and `failClosed` refuses it. A spent quota is logged at error level, naming `quota_exceeded`, at most once a minute (`onError` takes the message, `console.error` by default). An answer whose `capReached` is true (none is today) fails the same way and shares that log.
-
-## Cost and latency
-
-Answers are cached for an hour per proxy instance, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2500 ms by default and not retried: on a request path, failing open fast beats holding a visitor while we retry.
-
-```ts
-createProxy({ apiKey: KEY, timeoutMs: 1000, retries: 1, cache: { max: 50000, ttlMs: 600000 } })
-```
-
-A serverless deployment gets less from the cache than a long-running one, because the instance holding it is short-lived. Narrow the `matcher`, or `skip` what you do not care about:
-
-```ts
-skip: (request) => request.nextUrl.pathname.startsWith('/api/health'),
-```
-
-An option the proxy does not read, such as `blockConditon` or `block_condition`, does nothing, so it is reported through `onWarn` (`console.warn` by default) when the proxy is created, naming the option it may have meant.
-
-Beyond a few million distinct visitors a day, stop calling the API per request: [download the dataset](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs#databases) and look addresses up locally instead.
-
-## Absent is not false
-
-A free key's answers leave out `isHosting`, `isCdn`, the five proxy flags (`isIspproxy` among them), the carrier, satellite and service flags, `is_bot`, `bot`, `user_agent`, `company` and `abuse`, the paid members of `location` such as `location.city`, and the AS's `type`, and of the detail behind each flag, `ispproxy` included, they carry only Tor's and relay's. A field your plan does not include is absent, which means "not in your plan" rather than "checked, and no".
-
-`is_vpn` and the AS's `type` are absent when an answer leaves them out: the AS's `type` on a free key's answers, and `is_vpn` on any answer that ever lacked it. `readLookup` then carries no `isVpn` and its `result` has no `is_vpn`, so a missing flag never reads as "not a VPN"; `lookup.result` on a `createGuard` answer reads `isVpn` and `asn.type` as `undefined`, never `false` or `''`. A `blockCondition` on `isVpn` against that answer is reported under `onMissingField` and never matches.
-
-```ts
-lookup.result?.is_hosting ?? false   // when you only want the flag
-```
-
-A `blockCondition` naming a member your plan does not serve can never match, so the proxy warns once instead of failing silently. Set `onMissingField: 'throw'` to make it an error. A condition on `isBot` or `asn.type` with a free key is one: both are a paid plan's, so it never matches and is reported as missing, `asn.type` by its path.
+`visitor.is_hosting` on a free key is `undefined`, because that answer doesn't cover it, and `!visitor.is_hosting` is then true for a server as well. See [which plan has which field](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs#a-missing-field-is-not-false) before you write a rule on it.
 
 ## Other Libraries
 
