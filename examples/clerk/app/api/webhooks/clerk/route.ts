@@ -10,9 +10,10 @@ const vpndetection = new VPNDetection({
     apiKey: process.env.VPNDETECTION_API_KEY,
     // Names this example first in the User-Agent of every lookup, before the SDK's own.
     fetch: (input, init) => {
-        const headers = new Headers(init?.headers);
-        headers.set('User-Agent', `vpndetection-clerk/1.0.0 ${headers.get('User-Agent') ?? ''}`.trim());
-        return fetch(input, { ...init, headers });
+        // The SDK passes a whole Request, whose headers hold the API key: add to them, never replace them.
+        const request = new Request(input, init);
+        request.headers.set('User-Agent', `vpndetection-clerk/1.0.0 ${request.headers.get('User-Agent') ?? ''}`.trim());
+        return fetch(request);
     },
 });
 
