@@ -394,7 +394,7 @@ test('a timeout or retry count no lookup can run is refused at construction', ()
 test('a key the proxy does not read warns once at construction, naming the options', () => {
     for (const build of [createProxy, createGuard]) {
         const warned = [];
-        build({ blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
+        build({ apiKey: 'key', blockConditon: { isVpn: true }, onWarn: (message) => warned.push(message) });
         assert.deepEqual(warned, [
             'vpndetection: unknown option "blockConditon", which does nothing. The options are allowBots, '
             + 'apiKey, baseUrl, blockCondition, cache, client, failClosed, forward, ipSelector, onBlocked, '
