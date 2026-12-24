@@ -67,7 +67,7 @@ export async function publish(_state: string, form: FormData) {
 
 A Route Handler reads it with `readLookup(request.headers)`. In a page, put the component that reads it inside `<Suspense>`: new apps have Cache Components on, and `next build` stops at a page that reads headers outside one.
 
-On Next.js 15 the file is `middleware.ts` and it exports `middleware`. It works on the Edge runtime, which is that version's default, and with `runtime: 'nodejs'` in its `config` from 15.5. Next.js 16 still runs a `middleware.ts`, with a deprecation warning. If TypeScript claims that `apiKey` doesn't exist, set `moduleResolution` to `bundler` in your `tsconfig.json`.
+On Next.js 15 the file is `middleware.ts` and it exports `middleware`. It works on the Edge runtime, which is that version's default, and with `runtime: 'nodejs'` in its `config` from 15.5. Next.js 16 still runs a `middleware.ts`, with a deprecation warning.
 
 ## Where the client address comes from
 
@@ -151,7 +151,7 @@ A condition on servers or bots also catches the crawlers you want. With `allowBo
 
 ## When no answer comes
 
-The visitor gets in, `result` is missing and `error` names the reason, such as `network` or `unauthorized`. Only a [used-up quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs#past-your-quota) is logged, once a minute on `console.error`. A mistyped key is silent, so look at `readLookup(...)?.error` once after you deploy. `failClosed: true` refuses instead, which suits an admin page better than a front page.
+The visitor gets in, `result` is missing and `error` names the reason, such as `network` or `unauthorized`. The log gets a line too, at most once a minute on each instance: on `console.error` for a [used-up quota](https://docs.vpndetection.io/api/rate-limits?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs#past-your-quota) or a refused key, on `console.warn` for a timeout, a server error or a rate limit. A `bad_request` isn't logged, since a visitor can cause one. With no `apiKey` and no `client`, a warning says so when the proxy starts. `failClosed: true` refuses instead, which suits an admin page better than a front page.
 
 A lookup holds the visitor for 2.5 seconds at most and isn't retried. Each instance remembers an address for an hour, so short-lived serverless instances ask more often than one long-running server. A narrow matcher keeps the count down, and past a few million visitors a day [a file on your own disk](https://docs.vpndetection.io/get-started/api-or-database?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs) serves you better.
 
