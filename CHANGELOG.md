@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.6 - 2026-12-24
+
+### Features
+
+- Require vpndetection 6.3.0: failed lookups are logged, long User-Agents are cut, and Node resolution finds the types ([`ff1426a`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/ff1426a258ebb0321cc71df2e5792b4c535d77cb))
+
 ## 3.0.5 - 2026-12-23
 
 ### Fixes
