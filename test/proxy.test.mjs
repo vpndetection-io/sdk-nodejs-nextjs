@@ -380,6 +380,26 @@ test('a condition that constrains nothing is refused at construction', () => {
     assert.throws(() => createGuard({ blockCondition: {} }), /constrains nothing/);
 });
 
+// Such an entry passed any answer, so a rule put together from optional settings refused every visitor.
+test('a condition list with an entry that names nothing is refused at construction', () => {
+    for (const blockCondition of [[{ isVpn: true }, { isTor: false }], [{ isVpn: true }, {}]]) {
+        for (const build of [createProxy, createGuard]) {
+            assert.throws(() => build({ apiKey: 'k', blockCondition: blockCondition }),
+                /blockCondition\[1\] constrains nothing/, build.name);
+        }
+    }
+});
+
+test('an onWarn that throws does not stop the app on a misspelled option', (t) => {
+    t.mock.method(console, 'error', () => {});
+    const onWarn = () => {
+        throw new TypeError('this is undefined');
+    };
+    for (const build of [createProxy, createGuard]) {
+        build({ apiKey: 'k', blockConditon: { isVpn: true }, onWarn: onWarn });
+    }
+});
+
 // Through vpndetection 5.19.0 each was taken, and every request then passed as a failed lookup.
 test('a timeout or retry count no lookup can run is refused at construction', () => {
     for (const options of [{ timeoutMs: 0 }, { timeoutMs: NaN }, { retries: -1 }, { retries: 1.5 }]) {
