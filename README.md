@@ -147,7 +147,7 @@ Build on the response from `guard.forward`. A bare `NextResponse.next()` loses t
 
 ## Keep Googlebot
 
-A condition on servers or bots also catches the crawlers you want. With `allowBots: true` the proxy sends a crawler's `User-Agent` along with its address, and lets it through when the company it names vouches for that address. A condition of `{ userAgent: { verdict: 'spoofed' } }` then refuses the impostors. The verdict comes with some paid plans, and there's a guide to [telling the two apart](https://docs.vpndetection.io/guides/verify-crawlers?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs).
+A condition on servers or bots also catches the crawlers you want. With `allowBots: true` the proxy sends a crawler's `User-Agent` along with its address, and lets it through when the company it names vouches for that address. A condition of `{ userAgent: { verdict: 'spoofed' } }` then refuses the impostors. One address gets four crawler names checked an hour; past those, the lookup a guard returns and `onBlocked` is given has `agentWithheld: true` in place of a verdict. The verdict comes with some paid plans, and there's a guide to [telling the two apart](https://docs.vpndetection.io/guides/verify-crawlers?utm_source=readme&utm_medium=referral&utm_campaign=sdk-nodejs-nextjs).
 
 ## When no answer comes
 
