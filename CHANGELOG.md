@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.7 - 2026-12-25
+
+### Features
+
+- Require vpndetection 6.4.0: an empty condition entry is refused, text that is no address is never looked up, and a withheld crawler agent is said ([`a8c36a7`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/a8c36a7bbf6bef7a6c198c86dc63b36f2787ec6a))
+
 ## 3.0.6 - 2026-12-24
 
 ### Features
