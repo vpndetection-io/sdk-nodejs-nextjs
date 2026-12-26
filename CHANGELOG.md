@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.3 are described by their release commits.
 
+## 3.0.9 - 2026-12-26
+
+### Fixes
+
+- Require vpndetection 6.4.1: recognize 8 more crawlers, and refuse an unreadable userAgents key or null database metadata ([`b72e2cb`](https://github.com/vpndetection-io/sdk-nodejs-nextjs/commit/b72e2cb5357f0bd169e2c79c5b857a18a12291af))
+
 ## 3.0.8 - 2026-12-26
 
 ### Fixes
