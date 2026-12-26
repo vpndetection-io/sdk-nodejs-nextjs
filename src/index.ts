@@ -28,7 +28,8 @@ export interface ForwardedLookup {
 export interface Options extends MiddlewareOptions<NextRequest> {
     /**
      * How a blocked request is answered. Defaults to `403` with a short JSON
-     * body. Return a `NextResponse`; a handler that returns nothing gets the default.
+     * body. Return a `NextResponse`; a handler that returns nothing gets the default. The visitor's own copy
+     * of {@link LOOKUP_HEADER} is off the request by then, and off a `next()` or a rewrite you answer with.
      */
     onBlocked?: (request: NextRequest, lookup: Lookup) => NextResponse | Promise<NextResponse>;
     /**
@@ -63,11 +64,36 @@ export function createProxy(options: Options = {}) {
     return async function proxy(request: NextRequest): Promise<NextResponse> {
         const lookup = await guard(request);
         if (lookup?.blocked) {
+            // The visitor's copy goes before `onBlocked` runs, so one on its response is the app's own.
+            const forged = request.headers.has(LOOKUP_HEADER);
+            request.headers.delete(LOOKUP_HEADER);
+            const kept = new Headers(request.headers);
             // Next reads nothing returned as "carry on", and plain JavaScript can return nothing.
-            return (await onBlocked(request, lookup)) || refuse();
+            const response = (await onBlocked(request, lookup)) || refuse();
+            return forged ? listingHeaders(response, kept) : response;
         }
         return guard.forward(request, lookup);
     };
+}
+
+// A response that goes on to the app without listing the request's headers, as a bare `next()` or rewrite
+// does, has Next pass on every one the visitor sent. This gives such a response the list `kept`.
+function listingHeaders(response: NextResponse, kept: Headers): NextResponse {
+    const goesOn = response.headers.has('x-middleware-next') || response.headers.has('x-middleware-rewrite');
+    if (!goesOn || response.headers.get('x-middleware-override-headers')) {
+        return response;
+    }
+    // A copy is written to, since `onBlocked` may hand one response to every request.
+    const headers = new Headers(response.headers);
+    // Next's own `next()` writes the list, so its form is the installed Next's.
+    for (const [name, value] of NextResponse.next({ request: { headers: kept } }).headers) {
+        if (name !== 'x-middleware-next') {
+            headers.set(name, value);
+        }
+    }
+    return new NextResponse(response.body, {
+        status: response.status, statusText: response.statusText, headers: headers,
+    });
 }
 
 /**
@@ -121,9 +147,9 @@ export function createGuard(options: Options = {}) {
  * const lookup = readLookup(await headers());
  * ```
  *
- * It believes whatever the header holds, and only `guard.forward`, which `createProxy` calls, removes a copy
- * the visitor sent. So keep a page that reads the answer inside the proxy's `matcher`, and build a response
- * of your own on `guard.forward`. Answers `undefined` when there is no header, as after `guard.forward` for a
+ * It believes whatever the header holds, and only `guard.forward` and `createProxy` remove a copy the visitor
+ * sent. So keep a page that reads the answer inside the proxy's `matcher`, and in a proxy of your own build
+ * each response on `guard.forward`. Answers `undefined` when there is no header, as after `guard.forward` for a
  * request `skip` claimed, or with `forward` turned off.
  */
 export function readLookup(source: Headers | { get(name: string): string | null }):
