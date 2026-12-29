@@ -749,3 +749,12 @@ test('a bogon peer sending a crawler agent is no plan gap, whether onMissingFiel
     assert.deepEqual(sent, [], 'a bogon never reaches the API');
     assert.deepEqual(problems, []);
 });
+
+// Some proxies write a visitor's address with its port, which the default selector reads off `X-Forwarded-For`.
+test('an address written with its port is checked, and refused', async () => {
+    const { client, asked } = stubClient();
+    const proxy = createProxy({ client: client, blockCondition: { isVpn: true } });
+    const response = await proxy(request({ 'x-forwarded-for': `${PUBLIC_IP}:51234` }));
+    assert.equal(response.status, 403);
+    assert.deepEqual(asked, [PUBLIC_IP]);
+});
